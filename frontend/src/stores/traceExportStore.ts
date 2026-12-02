@@ -85,7 +85,34 @@ export interface TraceItem {
   y_offset: number
   /** Optional [start, end] in source-time seconds, before x_offset. */
   x_range: [number, number] | null
+  /** When true the plotted piece starts at t = 0 (then ``x_offset``)
+   *  instead of keeping its source time — so pieces cut from different
+   *  places in different sweeps line up. Absent in sessions saved
+   *  before this existed, which keeps their source-time behaviour. */
+  x_align_start?: boolean
   axis_id: string
+}
+
+/** The per-item part of a /render or /render_data request body. One
+ *  place so the live preview and the export can't drift apart. */
+export function itemsToRequest(items: TraceItem[]) {
+  return items.map((i) => ({
+    id: i.id,
+    file_path: i.file_path,
+    group: i.group,
+    series: i.series,
+    trace: i.trace,
+    sweeps: i.sweeps,
+    show_individuals: i.show_individuals,
+    show_mean: i.show_mean,
+    style: i.style,
+    x_offset: i.x_offset,
+    y_offset: i.y_offset,
+    x_range: i.x_range,
+    x_align_start: !!i.x_align_start,
+    axis_id: i.axis_id,
+    display_name: i.display_name,
+  }))
 }
 
 export interface YAxis {
@@ -244,7 +271,7 @@ interface TraceExportState {
   // Actions
   addItem: (partial: Partial<TraceItem> & {
     file_path: string; file_name: string; group: number; series: number; sweeps: number[]
-  }) => void
+  }) => string
   removeItem: (id: string) => void
   updateItem: (id: string, patch: Partial<TraceItem>) => void
   reorderItem: (id: string, direction: -1 | 1) => void
@@ -428,9 +455,11 @@ export const useTraceExportStore = create<TraceExportState>((set, get) => ({
       x_offset: partial.x_offset ?? 0,
       y_offset: partial.y_offset ?? 0,
       x_range: partial.x_range ?? null,
+      x_align_start: partial.x_align_start ?? true,
       axis_id: partial.axis_id ?? axisId,
     }
     set({ items: [...get().items, item], seriesCfgs })
+    return id
   },
 
   removeItem: (id) => set({ items: get().items.filter((i) => i.id !== id) }),

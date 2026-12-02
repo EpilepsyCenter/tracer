@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import uPlot from 'uplot'
 import 'uplot/dist/uPlot.min.css'
-import { TraceItem, currentViewRef, useTraceExportStore } from '../../stores/traceExportStore'
+import { TraceItem, currentViewRef, itemsToRequest, useTraceExportStore } from '../../stores/traceExportStore'
 import { makeScalebarDrawHook } from './scalebarDraw'
+import { YVal, alignToSharedGrid, finiteExtent, refitChangedScales } from './alignSeries'
 
 interface RenderItem {
   id: string
@@ -46,6 +47,9 @@ export function PreviewPanel({ backendUrl }: Props) {
    *  reset saved ranges when going from empty → first trace (avoids
    *  showing the new trace under a stale zoom from a previous edit). */
   const hadItemsRef = useRef(false)
+  /** Data extent per scale at the previous build — see
+   *  ``refitChangedScales``. */
+  const prevExtentRef = useRef<Record<string, [number, number]>>({})
   const [data, setData] = useState<RenderItem[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const reqIdRef = useRef(0)
@@ -68,22 +72,7 @@ export function PreviewPanel({ backendUrl }: Props) {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            items: items.map((i) => ({
-              id: i.id,
-              file_path: i.file_path,
-              group: i.group,
-              series: i.series,
-              trace: i.trace,
-              sweeps: i.sweeps,
-              show_individuals: i.show_individuals,
-              show_mean: i.show_mean,
-              style: i.style,
-              x_offset: i.x_offset,
-              y_offset: i.y_offset,
-              x_range: i.x_range,
-              axis_id: i.axis_id,
-              display_name: i.display_name,
-            })),
+            items: itemsToRequest(items),
             series_cfgs: seriesCfgs,
             decim_max_points: 8000,
           }),
@@ -121,7 +110,7 @@ export function PreviewPanel({ backendUrl }: Props) {
     // Flatten series into uPlot format. We'll create one synthetic
     // shared time axis from the first series; others will use their
     // own time arrays interpolated onto the shared one.
-    const rendered: { name: string; itemId: string; t: number[]; v: number[]; color: string; weight: number; alpha: number; dash: string; axisId: string }[] = []
+    const rendered: { name: string; itemId: string; t: number[]; v: number[]; raw: number[]; color: string; weight: number; alpha: number; dash: string; axisId: string }[] = []
     for (const item of items) {
       const dataItem = data.find((d) => d.id === item.id)
       if (!dataItem) continue
@@ -149,6 +138,7 @@ export function PreviewPanel({ backendUrl }: Props) {
           itemId: item.id,
           t: s.time,
           v: offsetValues,
+          raw: s.values,
           color,
           weight,
           alpha,
@@ -164,27 +154,16 @@ export function PreviewPanel({ backendUrl }: Props) {
       return
     }
 
-    // Use the longest time array as the x grid; interpolate others.
-    const xRef = rendered.reduce((acc, r) => (r.t.length > acc.length ? r.t : acc), rendered[0].t)
-    function interp(srcT: number[], srcV: number[], targetT: number[]): number[] {
-      const out = new Array(targetT.length).fill(NaN)
-      let j = 0
-      for (let i = 0; i < targetT.length; i++) {
-        const t = targetT[i]
-        while (j < srcT.length - 1 && srcT[j + 1] < t) j++
-        if (t < srcT[0] || t > srcT[srcT.length - 1]) continue
-        const t0 = srcT[j], t1 = srcT[j + 1] ?? t0
-        const v0 = srcV[j], v1 = srcV[j + 1] ?? v0
-        if (t1 === t0) out[i] = v0
-        else out[i] = v0 + (v1 - v0) * ((t - t0) / (t1 - t0))
-      }
-      return out
+    // One shared x grid covering every trace's time span (see
+    // alignSeries.ts) — pieces from different parts of different
+    // sweeps each keep their own samples.
+    const aligned = alignToSharedGrid(rendered.map((r) => ({ t: r.t, v: r.v as YVal[] })))
+    const xAxis = aligned.x
+    if (xAxis.length === 0) {
+      hadItemsRef.current = false
+      return
     }
-    const xAxis = xRef
-    const ySeries = rendered.map((r) => ({
-      ...r,
-      values: r.t === xRef ? r.v : interp(r.t, r.v, xAxis),
-    }))
+    const ySeries = rendered.map((r, i) => ({ ...r, values: aligned.ys[i] }))
 
     // Split y values by axis_id — uPlot scales need different scale keys.
     //
@@ -224,6 +203,16 @@ export function PreviewPanel({ backendUrl }: Props) {
     hadItemsRef.current = items.length > 0
     const xDataMin = xAxis[0]
     const xDataMax = xAxis[xAxis.length - 1]
+    // Re-fit any scale whose data extent changed (trace added or
+    // removed, source window moved, filter toggled).
+    {
+      const extents: Record<string, [number, number]> = { x: [xDataMin, xDataMax] }
+      for (const a of axes) {
+        const ext = finiteExtent(rendered.filter((r) => r.axisId === a.id).map((r) => r.raw))
+        if (ext) extents[a.id] = ext
+      }
+      refitChangedScales(prevExtentRef.current, extents, savedRangesRef.ranges)
+    }
     {
       const saved = savedRangesRef.ranges['x']
       if (saved && (saved.max < xDataMin || saved.min > xDataMax)) {

@@ -17,7 +17,13 @@ starts, and from Help ▸ What's New. Newest version first.
 
 If you have analysed long two-channel continuous HEKA recordings, reopen them and run those analyses again.
 
+### New
+
+- **Trace Export: show a piece of a sweep.** The Trace tab has a Source window: an overview of the whole sweep with the chosen piece shaded. Drag to mark, move or resize the piece, scroll to zoom, or type Start, End and Length. With *Start the piece at t = 0* ticked, pieces from different places, sweeps or recordings line up on top of each other. A trace you add is selected straight away. [Read more](manual:18. Trace Export > The Trace tab)
+
 ### Fixed
+
+- **Trace Export preview left out or coarsened some traces.** A trace outside the time span of the longest one was not drawn, a short piece next to a long sweep was reduced to a few points, and the view did not re-fit after a trace was added or its source window moved.
 
 - **Long two-channel HEKA recordings showed a step artefact about every 90 seconds.** PatchMaster stores long continuous sweeps in alternating blocks, one per channel, and TRACER read them as a single run, so each channel switched to the other one's data at every block. Both channels are now read correctly. Short sweeps and single-channel recordings were not affected.
 

@@ -530,6 +530,14 @@ export function TraceExportWindow({ backendUrl, fileInfo }: Props) {
         <TraceSourcePicker
           backendUrl={backendUrl}
           onClose={() => setShowPicker(false)}
+          onAdded={(ids) => {
+            // Select what was just added so its editor (source
+            // window, style) is on screen without hunting for the row.
+            if (ids.length === 0) return
+            setSelectedIds(new Set(ids))
+            setAnchorId(ids[ids.length - 1])
+            setTab('trace')
+          }}
         />
       )}
       {showExport && (

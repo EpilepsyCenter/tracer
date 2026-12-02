@@ -6,6 +6,8 @@ interface Props {
   backendUrl: string
   initialFile?: FileInfo | null
   onClose: () => void
+  /** Called with the ids of the trace items just added, in order. */
+  onAdded?: (ids: string[]) => void
 }
 
 /**
@@ -16,7 +18,7 @@ interface Props {
  * - Bottom: "Add as overlay (one trace)" vs "Add as separate traces"
  *   toggle, and the Add button.
  */
-export function TraceSourcePicker({ backendUrl, initialFile, onClose }: Props) {
+export function TraceSourcePicker({ backendUrl, initialFile, onClose, onAdded }: Props) {
   const knownFiles = useTraceExportStore((s) => s.knownFiles)
   const registerFile = useTraceExportStore((s) => s.registerFile)
   const addItem = useTraceExportStore((s) => s.addItem)
@@ -107,8 +109,9 @@ export function TraceSourcePicker({ backendUrl, initialFile, onClose }: Props) {
     if (!file || !series) return
     const sweeps = Array.from(selectedSweeps).sort((a, b) => a - b)
     if (sweeps.length === 0) return
+    const ids: string[] = []
     if (combine === 'overlay') {
-      addItem({
+      ids.push(addItem({
         file_path: file.filePath,
         file_name: file.fileName,
         group: activeGroup,
@@ -117,10 +120,10 @@ export function TraceSourcePicker({ backendUrl, initialFile, onClose }: Props) {
         sweeps,
         show_individuals: sweeps.length > 1,
         show_mean: sweeps.length === 1 ? true : false,
-      })
+      }))
     } else {
       for (const sw of sweeps) {
-        addItem({
+        ids.push(addItem({
           file_path: file.filePath,
           file_name: file.fileName,
           group: activeGroup,
@@ -129,9 +132,10 @@ export function TraceSourcePicker({ backendUrl, initialFile, onClose }: Props) {
           sweeps: [sw],
           show_individuals: false,
           show_mean: true,
-        })
+        }))
       }
     }
+    onAdded?.(ids)
     onClose()
   }
 

@@ -3,6 +3,7 @@ import {
   TraceItem, OKABE_ITO,
   seriesCfgKey, useTraceExportStore,
 } from '../../stores/traceExportStore'
+import { SourceWindow } from './SourceWindow'
 
 interface Props {
   item: TraceItem
@@ -55,6 +56,11 @@ export function TraceEditor({ item }: Props) {
           group {item.group} · series {item.series} · channel {item.trace}
           <br />sweeps: {item.sweeps.map((s) => s + 1).join(', ')}
         </div>
+      </Section>
+
+      {/* Which piece of the sweep to show */}
+      <Section title="Source window">
+        <SourceWindow item={item} />
       </Section>
 
       {/* Display */}
@@ -253,38 +259,6 @@ export function TraceEditor({ item }: Props) {
             drag the trace in the preview to set
           </span>
         </Row>
-        <Row>
-          <label>
-            <input
-              type="checkbox"
-              checked={!!item.x_range}
-              onChange={(e) => updateItem(item.id, {
-                x_range: e.target.checked ? [0, 1] : null,
-              })}
-            /> Window source range
-          </label>
-        </Row>
-        {item.x_range && (
-          <Row>
-            <span>from</span>
-            <NumField
-              value={item.x_range[0]}
-              step={0.001}
-              onChange={(v) => updateItem(item.id, {
-                x_range: [v, item.x_range![1]],
-              })}
-            />
-            <span>to</span>
-            <NumField
-              value={item.x_range[1]}
-              step={0.001}
-              onChange={(v) => updateItem(item.id, {
-                x_range: [item.x_range![0], v],
-              })}
-            />
-            <span style={{ color: 'var(--text-muted)' }}>s</span>
-          </Row>
-        )}
       </Section>
 
       {/* Series-level processing */}

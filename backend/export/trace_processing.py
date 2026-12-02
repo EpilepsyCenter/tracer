@@ -117,6 +117,7 @@ def process_trace(
     x_window: Optional[tuple[float, float]] = None,
     x_offset: float = 0.0,
     decimation: Optional[DecimationCfg] = None,
+    align_start: bool = False,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Apply the full pipeline to one trace and return ``(time, values)``.
 
@@ -127,6 +128,11 @@ def process_trace(
       4. Blanking (slice-local times, same source-time coords)
       5. Decimation (LTTB)
       6. x_offset added at the very end (does not affect any of the above)
+
+    ``align_start`` re-bases the time axis so the first plotted sample
+    sits at ``t = 0`` (then ``x_offset``). It is what lets two pieces
+    cut from different places in two long sweeps land on top of each
+    other; without it each piece keeps its source time.
     """
     values = np.asarray(values, dtype=np.float64)
     n = len(values)
@@ -159,7 +165,8 @@ def process_trace(
             )
             sliced = _apply_blanking(sliced, sr, shifted)
 
-    time = (np.arange(i0, i0 + len(sliced)) / sr) + x_offset
+    first = 0 if align_start else i0
+    time = (np.arange(first, first + len(sliced)) / sr) + x_offset
 
     if decimation and decimation.enabled and decimation.max_points > 0 and len(sliced) > decimation.max_points:
         time, sliced = lttb_downsample(

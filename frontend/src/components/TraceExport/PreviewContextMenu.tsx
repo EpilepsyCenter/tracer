@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { currentViewRef, useTraceExportStore } from '../../stores/traceExportStore'
+import { currentViewRef, itemsToRequest, useTraceExportStore } from '../../stores/traceExportStore'
 
 interface Props {
   backendUrl: string
@@ -51,18 +51,7 @@ export function PreviewContextMenu({ backendUrl, x, y, onClose, onOpenExport }: 
     })
     const xView = viewRanges['x']
     return {
-      items: s.items.map((i) => ({
-        id: i.id, file_path: i.file_path,
-        group: i.group, series: i.series, trace: i.trace,
-        sweeps: i.sweeps,
-        show_individuals: i.show_individuals,
-        show_mean: i.show_mean,
-        style: i.style,
-        x_offset: i.x_offset, y_offset: i.y_offset,
-        x_range: i.x_range,
-        axis_id: i.axis_id,
-        display_name: i.display_name,
-      })),
+      items: itemsToRequest(s.items),
       series_cfgs: s.seriesCfgs,
       axes: axesWithLiveView,
       scalebar: s.scalebar,

@@ -393,13 +393,15 @@ def _render_item(ax, item: dict, cfg: SeriesCfg, sweeps: list, *, legend_label: 
     else:
         x_window = None
     decim = DecimationCfg(enabled=True, max_points=int(item.get("decim_max_points", 8000)))
+    align_start = bool(item.get("x_align_start", False))
 
     if not sweeps:
         return {"t_min": None, "t_max": None}
 
     processed: list[tuple[np.ndarray, np.ndarray]] = []
     for values, sr, _unit in sweeps:
-        t, v = process_trace(values, sr, cfg, x_window=x_window, x_offset=x_offset, decimation=decim)
+        t, v = process_trace(values, sr, cfg, x_window=x_window, x_offset=x_offset,
+                             decimation=decim, align_start=align_start)
         if len(t) > 0:
             if y_offset != 0.0:
                 v = v + y_offset
@@ -478,11 +480,13 @@ def render_data(payload: dict, *, registry) -> dict:
         else:
             x_window = None
         decim = DecimationCfg(enabled=True, max_points=decim_max)
+        align_start = bool(item.get("x_align_start", False))
 
         series_payload = []
         processed: list[tuple[np.ndarray, np.ndarray]] = []
         for values, sr, _unit in sweeps:
-            t, v = process_trace(values, sr, cfg, x_window=x_window, x_offset=x_offset, decimation=decim)
+            t, v = process_trace(values, sr, cfg, x_window=x_window, x_offset=x_offset,
+                                 decimation=decim, align_start=align_start)
             if len(t) == 0:
                 continue
             processed.append((t, v))

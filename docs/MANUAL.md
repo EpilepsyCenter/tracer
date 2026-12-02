@@ -4126,6 +4126,26 @@ draw on as many recordings as you need.
 When exactly one item is selected in the list, the right pane
 shows the per-trace editor.
 
+**Source window** — which piece of the sweep the trace shows. The
+overview at the top is the whole sweep with the chosen piece
+shaded. Drag across the overview to mark a piece, drag the shaded
+piece to slide it along the sweep, or drag one of its edges to
+resize it. Scroll over the overview to zoom in, which is how you
+pick a couple of seconds out of a long continuous recording;
+**Zoom to piece** and **Show all** jump between the two views. The
+**◀ ▶** buttons move the piece along the sweep by its own length,
+*Start*, *End* and *Length* take exact values in seconds, and
+**Whole sweep** (or a double-click on the overview) clears the
+selection. A newly added trace is selected straight away, so these
+controls are on screen as soon as you add it.
+
+With **Start the piece at t = 0** ticked, the piece is drawn from
+time zero whatever part of the sweep it came from, so pieces taken
+from different places, or from different sweeps or recordings,
+line up on top of each other. Untick it to keep the recording's
+own time. To put pieces side by side, give one of them an *X
+offset*.
+
 **Display** — *legend name* (defaults to a verbose label with the
 file and series), *show mean* and *show individuals* checkboxes,
 and an *axis* dropdown that assigns the trace to one of the

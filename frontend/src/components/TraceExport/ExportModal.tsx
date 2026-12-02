@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { currentViewRef, useTraceExportStore } from '../../stores/traceExportStore'
+import { currentViewRef, itemsToRequest, useTraceExportStore } from '../../stores/traceExportStore'
 
 interface Props {
   backendUrl: string
@@ -50,22 +50,7 @@ export function ExportModal({ backendUrl, onClose }: Props) {
     })
     const xView = viewRanges['x']
     return {
-      items: items.map((i) => ({
-        id: i.id,
-        file_path: i.file_path,
-        group: i.group,
-        series: i.series,
-        trace: i.trace,
-        sweeps: i.sweeps,
-        show_individuals: i.show_individuals,
-        show_mean: i.show_mean,
-        style: i.style,
-        x_offset: i.x_offset,
-        y_offset: i.y_offset,
-        x_range: i.x_range,
-        axis_id: i.axis_id,
-        display_name: i.display_name,
-      })),
+      items: itemsToRequest(items),
       series_cfgs: seriesCfgs,
       axes: axesWithLiveView,
       scalebar,

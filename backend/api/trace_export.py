@@ -121,6 +121,9 @@ class TraceItemReq(BaseModel):
     x_offset: float = 0.0
     y_offset: float = 0.0
     x_range: list[float] | None = None
+    # Re-base the time axis so the plotted piece starts at t = 0
+    # (before x_offset) instead of keeping its source time.
+    x_align_start: bool = False
     axis_id: str = "left"
     display_name: str = ""
 

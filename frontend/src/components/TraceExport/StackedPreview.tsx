@@ -3,9 +3,10 @@ import uPlot from 'uplot'
 import 'uplot/dist/uPlot.min.css'
 import {
   TraceItem,
-  currentViewRef, useTraceExportStore,
+  currentViewRef, itemsToRequest, useTraceExportStore,
 } from '../../stores/traceExportStore'
 import { makeScalebarDrawHook } from './scalebarDraw'
+import { YVal, alignToSharedGrid, finiteExtent, refitChangedScales } from './alignSeries'
 
 interface RenderItem {
   id: string
@@ -55,20 +56,7 @@ export function StackedPreview({ backendUrl }: Props) {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            items: items.map((i) => ({
-              id: i.id,
-              file_path: i.file_path,
-              group: i.group, series: i.series, trace: i.trace,
-              sweeps: i.sweeps,
-              show_individuals: i.show_individuals,
-              show_mean: i.show_mean,
-              style: i.style,
-              x_offset: i.x_offset,
-              y_offset: i.y_offset,
-              x_range: i.x_range,
-              axis_id: i.axis_id,
-              display_name: i.display_name,
-            })),
+            items: itemsToRequest(items),
             series_cfgs: seriesCfgs,
             decim_max_points: 8000,
           }),
@@ -101,6 +89,9 @@ export function StackedPreview({ backendUrl }: Props) {
   const containerRefs = useRef<Map<string, HTMLDivElement>>(new Map())
   const plotRefs = useRef<Map<string, uPlot>>(new Map())
   const resetViewRef = useRef<(() => void) | null>(null)
+  /** Data extent per scale at the previous build — see
+   *  ``refitChangedScales``. */
+  const prevExtentRef = useRef<Record<string, [number, number]>>({})
 
   // R = fit
   useEffect(() => {
@@ -126,18 +117,35 @@ export function StackedPreview({ backendUrl }: Props) {
       dataByAxis.set(item.axis_id, list)
     }
 
-    // Compute the shared x-data envelope (drives auto-fit + range
-    // checks). Take the longest time array we encounter — same trick
-    // as the overlay PreviewPanel.
-    let xRef: number[] | null = null
-    for (const list of dataByAxis.values()) {
-      for (const { sub } of list) {
-        if (!xRef || sub.time.length > xRef.length) xRef = sub.time
+    // One x grid shared by every panel, covering every trace's time
+    // span (see alignSeries.ts). The y offset is applied before
+    // aligning so dragging stays a client-side operation.
+    const flat: { axisId: string; item: TraceItem; sub: RenderItem['series'][number]; v: YVal[] }[] = []
+    for (const [axisId, list] of dataByAxis) {
+      for (const { item, sub } of list) {
+        const yOff = item.y_offset
+        const v = yOff !== 0
+          ? sub.values.map((y) => (Number.isFinite(y) ? y + yOff : y))
+          : sub.values
+        flat.push({ axisId, item, sub, v })
       }
     }
-    if (!xRef || xRef.length === 0) return
+    const alignedAll = alignToSharedGrid(flat.map((f) => ({ t: f.sub.time, v: f.v })))
+    const xRef = alignedAll.x
+    if (xRef.length === 0) return
     const xDataMin = xRef[0]
     const xDataMax = xRef[xRef.length - 1]
+
+    // Re-fit any scale whose data extent changed (trace added or
+    // removed, source window moved, filter toggled).
+    {
+      const extents: Record<string, [number, number]> = { x: [xDataMin, xDataMax] }
+      for (const a of axes) {
+        const ext = finiteExtent(flat.filter((f) => f.axisId === a.id).map((f) => f.sub.values))
+        if (ext) extents[a.id] = ext
+      }
+      refitChangedScales(prevExtentRef.current, extents, currentViewRef.ranges)
+    }
 
     // Drop stale saved x-range if it no longer overlaps.
     {
@@ -147,21 +155,6 @@ export function StackedPreview({ backendUrl }: Props) {
       }
     }
 
-    function interp(srcT: number[], srcV: number[], targetT: number[]): number[] {
-      const out = new Array(targetT.length).fill(NaN)
-      let j = 0
-      for (let i = 0; i < targetT.length; i++) {
-        const t = targetT[i]
-        while (j < srcT.length - 1 && srcT[j + 1] < t) j++
-        if (t < srcT[0] || t > srcT[srcT.length - 1]) continue
-        const t0 = srcT[j], t1 = srcT[j + 1] ?? t0
-        const v0 = srcV[j], v1 = srcV[j + 1] ?? v0
-        if (t1 === t0) out[i] = v0
-        else out[i] = v0 + (v1 - v0) * ((t - t0) / (t1 - t0))
-      }
-      return out
-    }
-
     // Track which series index in each plot belongs to which trace
     // item — needed by the trace-grab handler below.
     const seriesItemIdMaps = new Map<string, Record<number, string>>()
@@ -169,13 +162,13 @@ export function StackedPreview({ backendUrl }: Props) {
     // Build one uPlot per axis.
     for (let axisIdx = 0; axisIdx < axes.length; axisIdx++) {
       const axis = axes[axisIdx]
-      const list = dataByAxis.get(axis.id) ?? []
       const el = containerRefs.current.get(axis.id)
       if (!el) continue
 
       // Series payload for this axis only.
-      const rendered: { name: string; itemId: string; v: number[]; color: string; weight: number; alpha: number; dash: string }[] = []
-      for (const { item, sub } of list) {
+      const rendered: { name: string; itemId: string; v: YVal[]; color: string; weight: number; alpha: number; dash: string }[] = []
+      flat.forEach(({ axisId, item, sub }, k) => {
+        if (axisId !== axis.id) return
         const isMean = sub.kind === 'mean'
         const isInd = sub.kind === 'sweep'
         const color = isMean ? item.style.mean_color : item.style.color
@@ -184,20 +177,13 @@ export function StackedPreview({ backendUrl }: Props) {
         const alpha = isMean
           ? item.style.mean_alpha
           : isInd ? item.style.individuals_alpha : item.style.alpha
-        const yOff = item.y_offset
-        const offsetVals = yOff !== 0
-          ? sub.values.map((v) => (Number.isFinite(v) ? v + yOff : v))
-          : sub.values
-        const aligned = sub.time === xRef
-          ? offsetVals
-          : interp(sub.time, offsetVals, xRef)
         rendered.push({
           name: `${item.label}${isMean ? ' (mean)' : isInd ? ` sw${(sub.sweep_index ?? 0) + 1}` : ''}`,
           itemId: item.id,
-          v: aligned,
+          v: alignedAll.ys[k],
           color, weight, alpha, dash,
         })
-      }
+      })
 
       if (rendered.length === 0) continue
 
