@@ -13,6 +13,14 @@ starts, and from Help ▸ What's New. Newest version first.
   `python3 scripts/release_notes.py <version> --apply`.
 -->
 
+## 1.5.1
+
+If you have analysed long two-channel continuous HEKA recordings, reopen them and run those analyses again.
+
+### Fixed
+
+- **Long two-channel HEKA recordings showed a step artefact about every 90 seconds.** PatchMaster stores long continuous sweeps in alternating blocks, one per channel, and TRACER read them as a single run, so each channel switched to the other one's data at every block. Both channels are now read correctly. Short sweeps and single-channel recordings were not affected.
+
 ## 1.5.0
 
 Event detection, Resistance (Cm), burst detection and action potential slopes give different, correct values when you run them again. Re-run analyses you report from.

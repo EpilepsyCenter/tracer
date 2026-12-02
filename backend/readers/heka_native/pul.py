@@ -31,6 +31,12 @@ class PulTrace:
     x_unit: str            # e.g. "s"
     recording_mode: int    # 0=InOut, ..., 4=CClamp, 5=VClamp
     holding: float         # TrTrHolding (SI)
+    # Long (continuous) multi-channel sweeps are stored in interleaved
+    # blocks: `interleave_size` bytes of this trace, then the other
+    # traces' blocks, with this trace's next block `interleave_skip`
+    # bytes after the start of the previous one. 0 = contiguous.
+    interleave_size: int = 0   # TrInterleaveSize (bytes)
+    interleave_skip: int = 0   # TrInterleaveSkip (bytes)
 
     @property
     def sampling_rate(self) -> float:
@@ -150,6 +156,8 @@ def _parse_trace(data: bytes, node: TreeNode) -> PulTrace:
         x_unit=read_str(data, off + 120, 8),           # TrXUnit
         recording_mode=read_u8(data, off + 68),        # TrRecordingMode
         holding=read_f64(data, off + 408) if sz > 416 else 0.0,  # TrTrHolding (v9+)
+        interleave_size=read_i32(data, off + 292) if sz >= 300 else 0,  # TrInterleaveSize
+        interleave_skip=read_i32(data, off + 296) if sz >= 300 else 0,  # TrInterleaveSkip
     )
 
 
@@ -173,6 +181,30 @@ def read_trace_data(data: bytes, dat_offset: int, trace: PulTrace) -> np.ndarray
     }
     dtype = dtype_map.get(trace.data_format, np.dtype('<f4'))
     byte_size = n * dtype.itemsize
+
+    il_size = trace.interleave_size
+    il_skip = trace.interleave_skip
+    if il_size > 0 and il_skip > il_size and byte_size > il_size:
+        # Interleaved storage: the trace is split into blocks of il_size
+        # bytes, one every il_skip bytes, with the other channels' blocks
+        # in between. Reading it as one contiguous run splices the other
+        # channel in every block (a step artefact every il_size / 2 / sr
+        # seconds for int16 data).
+        n_blocks = -(-byte_size // il_size)
+        last_len = byte_size - (n_blocks - 1) * il_size
+        if abs_offset + (n_blocks - 1) * il_skip + last_len > len(data):
+            return np.zeros(n, dtype=np.float64)
+        buf = bytearray(byte_size)
+        view = memoryview(data)
+        pos = 0
+        src = abs_offset
+        while pos < byte_size:
+            chunk = min(il_size, byte_size - pos)
+            buf[pos:pos + chunk] = view[src:src + chunk]
+            pos += chunk
+            src += il_skip
+        raw = np.frombuffer(bytes(buf), dtype=dtype)
+        return raw.astype(np.float64) * trace.data_scaler
 
     if abs_offset + byte_size > len(data):
         # Truncated file — return zeros
